@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import json
+import logging
 import re
 import socket
 import sys
@@ -8,8 +9,6 @@ import time
 import tomllib
 import typing
 import uuid
-
-import logging
 from abc import ABC, abstractmethod
 
 import paho.mqtt.client as paho
@@ -67,9 +66,11 @@ class Button(MqttEntity):
     https://www.home-assistant.io/integrations/button.mqtt/
     """
 
-    def __init__(self, entity_id: str, name: str, icon: str, rf_code: int, rf_protocol: int = 1,
-                 rf_pulse_length: int = None,
-                 rf_repeat: int = None):
+    def __init__(
+        self, entity_id: str, name: str, icon: str, rf_code: int, rf_protocol: int = 1,
+        rf_pulse_length: int = None,
+        rf_repeat: int = None,
+    ):
         super().__init__(entity_id, name, icon, "button")
         self.rf_code = rf_code
         self.rf_protocol = rf_protocol
@@ -95,8 +96,17 @@ class Switch(MqttEntity):
     https://www.home-assistant.io/integrations/switch.mqtt/
     """
 
-    def __init__(self, entity_id: str, name: str, icon: str, rf_code_on: int, rf_code_off: int, rf_protocol: int = 1,
-                 rf_pulse_length: int = None, rf_repeat: int = None):
+    def __init__(
+        self,
+        entity_id: str,
+        name: str,
+        icon: str,
+        rf_code_on: int,
+        rf_code_off: int,
+        rf_protocol: int = 1,
+        rf_pulse_length: int = None,
+        rf_repeat: int = None,
+    ):
         super().__init__(entity_id, name, icon, "switch")
         self.rf_code_on = rf_code_on
         self.rf_code_off = rf_code_off
@@ -128,9 +138,11 @@ class LightSwitch(MqttEntity):
     https://www.home-assistant.io/integrations/light.mqtt/
     """
 
-    def __init__(self, entity_id: str, name: str, icon: str, rf_code_on: int, rf_code_off: int,
-                 brightness_codes: list[int] = None, effects: dict[str, int] = None,
-                 rf_protocol: int = 1, rf_pulse_length: int = None, rf_repeat: int = None):
+    def __init__(
+        self, entity_id: str, name: str, icon: str, rf_code_on: int, rf_code_off: int,
+        brightness_codes: list[int] = None, effects: dict[str, int] = None,
+        rf_protocol: int = 1, rf_pulse_length: int = None, rf_repeat: int = None,
+    ):
         super().__init__(entity_id, name, icon, "light")
         self.state = None
         self.brightness_state = None
@@ -233,11 +245,16 @@ def build_device_info():
     return {
         "identifiers": [hostname],
         "name": hostname,
-        "connections": [["mac", get_mac_address()]]
+        "connections": [["mac", get_mac_address()]],
     }
 
 
-def send_code(rf_code, rf_protocol: int = 1, rf_pulse_length: int = None, rf_repeat: int = None):
+def send_code(
+    rf_code,
+    rf_protocol: int = 1,
+    rf_pulse_length: int = None,
+    rf_repeat: int = None,
+):
     rf_device = None
     try:
         if rf_repeat is None:
@@ -249,9 +266,18 @@ def send_code(rf_code, rf_protocol: int = 1, rf_pulse_length: int = None, rf_rep
         rf_device.tx_repeat = rf_repeat
 
         # Send the code
-        logging.info("Sending code: %s with protocol: %s, pulse_length: %s, repetitions: %s", rf_code, rf_protocol,
-                     rf_pulse_length, rf_repeat)
-        success = rf_device.tx_code(rf_code, rf_protocol, tx_pulselength=rf_pulse_length)
+        logging.info(
+            "Sending code: %s with protocol: %s, pulse_length: %s, repetitions: %s",
+            rf_code,
+            rf_protocol,
+            rf_pulse_length,
+            rf_repeat,
+        )
+        success = rf_device.tx_code(
+            rf_code,
+            rf_protocol,
+            tx_pulselength=rf_pulse_length,
+        )
         if not success:
             logging.error("Failed to send code")
     except NameError as e:
@@ -267,39 +293,45 @@ def create_entities(config_entities):
         if isinstance(value, dict):
             match value.get("type"):
                 case "light":
-                    configured_entities.append(LightSwitch(
-                        key,
-                        value.get("name"),
-                        value.get("icon"),
-                        value.get("rf_code_on"),
-                        value.get("rf_code_off"),
-                        value.get("brightness_levels"),
-                        value.get("effects"),
-                        value.get("rf_protocol", default_rf_protocol),
-                        value.get("rf_pulse_length"),
-                        value.get("rf_repeat", default_rf_repeat),
-                    ))
+                    configured_entities.append(
+                        LightSwitch(
+                            key,
+                            value.get("name"),
+                            value.get("icon"),
+                            value.get("rf_code_on"),
+                            value.get("rf_code_off"),
+                            value.get("brightness_levels"),
+                            value.get("effects"),
+                            value.get("rf_protocol", default_rf_protocol),
+                            value.get("rf_pulse_length"),
+                            value.get("rf_repeat", default_rf_repeat),
+                        ),
+                    )
                 case "switch":
-                    configured_entities.append(Switch(
-                        key,
-                        value.get("name"),
-                        value.get("icon"),
-                        value.get("rf_code_on"),
-                        value.get("rf_code_off"),
-                        value.get("rf_protocol", default_rf_protocol),
-                        value.get("rf_pulse_length"),
-                        value.get("rf_repeat", default_rf_repeat),
-                    ))
+                    configured_entities.append(
+                        Switch(
+                            key,
+                            value.get("name"),
+                            value.get("icon"),
+                            value.get("rf_code_on"),
+                            value.get("rf_code_off"),
+                            value.get("rf_protocol", default_rf_protocol),
+                            value.get("rf_pulse_length"),
+                            value.get("rf_repeat", default_rf_repeat),
+                        ),
+                    )
                 case "button":
-                    configured_entities.append(Button(
-                        key,
-                        value.get("name"),
-                        value.get("icon"),
-                        value.get("rf_code"),
-                        value.get("rf_protocol", default_rf_protocol),
-                        value.get("rf_pulse_length"),
-                        value.get("rf_repeat", default_rf_repeat),
-                    ))
+                    configured_entities.append(
+                        Button(
+                            key,
+                            value.get("name"),
+                            value.get("icon"),
+                            value.get("rf_code"),
+                            value.get("rf_protocol", default_rf_protocol),
+                            value.get("rf_pulse_length"),
+                            value.get("rf_repeat", default_rf_repeat),
+                        ),
+                    )
                 case _:
                     logging.info("%s: Invalid entity type: %s", key, value.get("type"))
     return configured_entities
@@ -307,10 +339,17 @@ def create_entities(config_entities):
 
 def on_message(client: paho.Client, userdata, msg: paho.MQTTMessage):
     payload = msg.payload.decode()
-    logging.info("MQTT: Received message: %s %s, retain=%s", msg.topic, payload, msg.retain)
+    logging.info(
+        "MQTT: Received message: %s %s, retain=%s",
+        msg.topic,
+        payload,
+        msg.retain,
+    )
 
     if config["ha"]["birth_topic"] is not None:
-        if msg.topic == config["ha"]["birth_topic"] and payload == config["ha"]["birth_payload"]:
+        if msg.topic == config["ha"]["birth_topic"] and payload == config["ha"][
+            "birth_payload"
+        ]:
             # TODO add a randomized delay
             publish_entity_discovery_messages(client)
 
@@ -324,13 +363,20 @@ def publish_entity_discovery_messages(client: paho.Client):
     logging.info("MQTT: Published discovery messages")
 
 
-def on_connect(client: paho.Client, userdata, flags: paho.ConnectFlags, reason_code: paho.ReasonCode,
-               properties: paho.Properties):
+def on_connect(
+    client: paho.Client,
+    userdata,
+    flags: paho.ConnectFlags,
+    reason_code: paho.ReasonCode,
+    properties: paho.Properties,
+):
     if reason_code != 0:
         logging.error("MQTT: Unable to connect to broker, reason code: %s", reason_code)
     else:
         logging.info("MQTT: Connected to broker")
-        if config["ha"]["birth_topic"] is not None and config["ha"]["birth_payload"] is not None:
+        if config["ha"]["birth_topic"] is not None and config["ha"][
+            "birth_payload"
+        ] is not None:
             client.subscribe(config["ha"]["birth_topic"])
         else:
             publish_entity_discovery_messages(client)
@@ -339,8 +385,13 @@ def on_connect(client: paho.Client, userdata, flags: paho.ConnectFlags, reason_c
             entity.subscribe(client)
 
 
-def on_disconnect(client: paho.Client, userdata, flags: paho.DisconnectFlags, reason_code: paho.ReasonCode,
-                  properties: paho.Properties):
+def on_disconnect(
+    client: paho.Client,
+    userdata,
+    flags: paho.DisconnectFlags,
+    reason_code: paho.ReasonCode,
+    properties: paho.Properties,
+):
     if reason_code != 0:
         logging.info("MQTT: Disconnected from broker, reason code: %s", reason_code)
     else:
@@ -356,29 +407,49 @@ if __name__ == '__main__':
     with open("config.toml", "rb") as f:
         config = tomllib.load(f)
 
-    device_name = config["ha"].get("device_name") if isinstance(config["ha"], dict) else None
+    device_name = config["ha"].get("device_name") if isinstance(
+        config["ha"],
+        dict,
+    ) else None
     hostname = re.sub(r'[^a-zA-Z0-9_-]', '_', device_name or socket.gethostname())
 
-    rf_gpio_pin = config["rf"].get("gpio_pin", 17) if isinstance(config["rf"], dict) else None
-    default_rf_protocol = config["rf"].get("protocol", 1) if isinstance(config["rf"], dict) else None
-    default_rf_repeat = config["rf"].get("repeat", 10) if isinstance(config["rf"], dict) else None
+    rf_gpio_pin = config["rf"].get("gpio_pin", 17) if isinstance(
+        config["rf"],
+        dict,
+    ) else None
+    default_rf_protocol = config["rf"].get("protocol", 1) if isinstance(
+        config["rf"],
+        dict,
+    ) else None
+    default_rf_repeat = config["rf"].get("repeat", 10) if isinstance(
+        config["rf"],
+        dict,
+    ) else None
 
-    if len(config) == 0 or config.get("entities") is None or len(config.get("entities")) == 0:
+    if len(config) == 0 or config.get("entities") is None or len(
+            config.get("entities"),
+    ) == 0:
         logging.error("No entities defined in config")
         exit(1)
 
     entities = create_entities(config.get("entities"))
 
-    client = paho.Client(paho.CallbackAPIVersion.VERSION2,
-                         client_id=config["mqtt"]["topic_prefix"] + "-" + hostname + "_" + str(int(time.time())))
+    client = paho.Client(
+        paho.CallbackAPIVersion.VERSION2,
+        client_id=config["mqtt"]["topic_prefix"] + "-" + hostname + "_" + str(
+            int(time.time()),
+        ),
+    )
     client.enable_logger(logging.root)
     client.username_pw_set(config["mqtt"]["user"], config["mqtt"]["password"])
     client.on_log = on_log
     client.on_connect = on_connect
     client.on_disconnect = on_disconnect
     client.on_message = on_message
-    # client.will_set(config["mqtt"]["topic_prefix"] + "/" + hostname + "/status", "0",
-    #                 qos=config.qos, retain=config.retain)
+    # client.will_set(
+    #     config["mqtt"]["topic_prefix"] + "/" + hostname + "/status", "0",
+    #     qos=config.qos, retain=config.retain,
+    # )
     client.connect_async(config["mqtt"]["host"], int(config["mqtt"]["port"]))
 
     try:
