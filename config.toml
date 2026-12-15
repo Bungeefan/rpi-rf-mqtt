@@ -7,7 +7,7 @@ topic_prefix = "rpi-rf-MQTT"
 qos = 0
 
 [ha]
-device_name = 'test_mqtt'
+device_name = 'Test MQTT'
 discovery_prefix = "homeassistant"
 birth_topic = "homeassistant/status"
 birth_payload = "online"

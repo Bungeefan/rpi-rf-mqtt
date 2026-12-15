@@ -31,10 +31,10 @@ class MqttEntity(ABC):
     def __init__(self, entity_id: str, name: str, icon: str, component: str):
         self.name = name
         self.icon = icon
-        self.state_topic = f'{config["mqtt"]["topic_prefix"]}/{hostname}/{entity_id}'
-        self.command_topic = f'{config["mqtt"]["topic_prefix"]}/{hostname}/{entity_id}/set'
-        self.discovery_topic = f'{config["ha"]["discovery_prefix"]}/{component}/{hostname}/{entity_id}/config'
-        self.unique_id = f'{hostname}_{entity_id}'
+        self.state_topic = f'{config["mqtt"]["topic_prefix"]}/{device_id}/{entity_id}'
+        self.command_topic = f'{config["mqtt"]["topic_prefix"]}/{device_id}/{entity_id}/set'
+        self.discovery_topic = f'{config["ha"]["discovery_prefix"]}/{component}/{device_id}/{entity_id}/config'
+        self.unique_id = f'{device_id}_{entity_id}'
         self.device = build_device_info()
 
     def __str__(self):
@@ -243,8 +243,8 @@ def get_mac_address():
 
 def build_device_info():
     return {
-        "identifiers": [hostname],
-        "name": hostname,
+        "identifiers": [device_id],
+        "name": device_name,
         "connections": [["mac", get_mac_address()]],
     }
 
@@ -403,6 +403,10 @@ def on_log(client: paho.Client, userdata, level: int, msg: str):
         logging.info("MQTT: %s", msg)
 
 
+def pretty_to_id(name: str) -> str:
+    return re.sub(r'[^a-zA-Z0-9_-]', '_', name).lower()
+
+
 if __name__ == '__main__':
     with open("config.toml", "rb") as f:
         config = tomllib.load(f)
@@ -410,8 +414,8 @@ if __name__ == '__main__':
     device_name = config["ha"].get("device_name") if isinstance(
         config["ha"],
         dict,
-    ) else None
-    hostname = re.sub(r'[^a-zA-Z0-9_-]', '_', device_name or socket.gethostname())
+    ) else socket.gethostname()
+    device_id = pretty_to_id(device_name)
 
     rf_gpio_pin = config["rf"].get("gpio_pin", 17) if isinstance(
         config["rf"],
@@ -436,7 +440,7 @@ if __name__ == '__main__':
 
     client = paho.Client(
         paho.CallbackAPIVersion.VERSION2,
-        client_id=config["mqtt"]["topic_prefix"] + "-" + hostname + "_" + str(
+        client_id=config["mqtt"]["topic_prefix"] + "-" + device_id + "_" + str(
             int(time.time()),
         ),
     )
@@ -447,7 +451,7 @@ if __name__ == '__main__':
     client.on_disconnect = on_disconnect
     client.on_message = on_message
     # client.will_set(
-    #     config["mqtt"]["topic_prefix"] + "/" + hostname + "/status", "0",
+    #     config["mqtt"]["topic_prefix"] + "/" + device_id + "/status", "0",
     #     qos=config.qos, retain=config.retain,
     # )
     client.connect_async(config["mqtt"]["host"], int(config["mqtt"]["port"]))
