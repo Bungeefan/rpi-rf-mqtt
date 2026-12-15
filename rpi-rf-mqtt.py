@@ -68,8 +68,8 @@ class Button(MqttEntity):
 
     def __init__(
         self, entity_id: str, name: str, icon: str, rf_code: int, rf_protocol: int = 1,
-        rf_pulse_length: int = None,
-        rf_repeat: int = None,
+        rf_pulse_length: int | None = None,
+        rf_repeat: int | None = None,
     ):
         super().__init__(entity_id, name, icon, "button")
         self.rf_code = rf_code
@@ -104,8 +104,8 @@ class Switch(MqttEntity):
         rf_code_on: int,
         rf_code_off: int,
         rf_protocol: int = 1,
-        rf_pulse_length: int = None,
-        rf_repeat: int = None,
+        rf_pulse_length: int | None = None,
+        rf_repeat: int | None = None,
     ):
         super().__init__(entity_id, name, icon, "switch")
         self.rf_code_on = rf_code_on
@@ -139,9 +139,17 @@ class LightSwitch(MqttEntity):
     """
 
     def __init__(
-        self, entity_id: str, name: str, icon: str, rf_code_on: int, rf_code_off: int,
-        brightness_codes: list[int] = None, effects: dict[str, int] = None,
-        rf_protocol: int = 1, rf_pulse_length: int = None, rf_repeat: int = None,
+        self,
+        entity_id: str,
+        name: str,
+        icon: str,
+        rf_code_on: int,
+        rf_code_off: int,
+        brightness_codes: list[int] | None = None,
+        effects: dict[str, int] | None = None,
+        rf_protocol: int = 1,
+        rf_pulse_length: int | None = None,
+        rf_repeat: int | None = None,
     ):
         super().__init__(entity_id, name, icon, "light")
         self.state = None
@@ -168,7 +176,9 @@ class LightSwitch(MqttEntity):
             "command_topic": self.command_topic,
             "brightness_state_topic": self.brightness_state_topic,
             "brightness_command_topic": self.brightness_command_topic,
-            "brightness_scale": len(self.brightness_codes),
+            "brightness_scale": len(
+                self.brightness_codes,
+            ) if self.brightness_codes is not None else None,
             "effect_list": list(self.effects.keys()),
             "effect_state_topic": self.effect_state_topic,
             "effect_command_topic": self.effect_command_topic,
@@ -218,11 +228,12 @@ class LightSwitch(MqttEntity):
                 client.publish(self.effect_state_topic, payload, retain=True)
 
     def send_brightness(self, brightness: int) -> bool:
-        brightness -= 1
-        if len(self.brightness_codes) > brightness >= 0:
-            rf_code = self.brightness_codes[brightness]
-            self.send_action(rf_code)
-            return True
+        if self.brightness_codes is not None:
+            brightness -= 1
+            if len(self.brightness_codes) > brightness >= 0:
+                rf_code = self.brightness_codes[brightness]
+                self.send_action(rf_code)
+                return True
         return False
 
     def set_brightness(self, client: paho.Client, brightness: int):
@@ -252,8 +263,8 @@ def build_device_info():
 def send_code(
     rf_code,
     rf_protocol: int = 1,
-    rf_pulse_length: int = None,
-    rf_repeat: int = None,
+    rf_pulse_length: int | None = None,
+    rf_repeat: int | None = None,
 ):
     rf_device = None
     try:
@@ -287,7 +298,7 @@ def send_code(
             rf_device.cleanup()
 
 
-def create_entities(config_entities):
+def create_entities(config_entities: dict[str, typing.Any]):
     configured_entities = []
     for key, value in config_entities.items():
         if isinstance(value, dict):
@@ -430,13 +441,14 @@ if __name__ == '__main__':
         dict,
     ) else None
 
-    if len(config) == 0 or config.get("entities") is None or len(
-            config.get("entities"),
+    config_entities = config.get("entities")
+    if len(config) == 0 or not isinstance(config_entities, dict) or len(
+            config_entities,
     ) == 0:
         logging.error("No entities defined in config")
         exit(1)
 
-    entities = create_entities(config.get("entities"))
+    entities = create_entities(config_entities)
 
     client = paho.Client(
         paho.CallbackAPIVersion.VERSION2,
