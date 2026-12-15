@@ -28,33 +28,36 @@ except Exception as importExc:
 
 
 class MqttEntity(ABC):
-    def __init__(self, entity_id: str, name: str, icon: str, component: str):
+    def __init__(
+        self,
+        device: dict[str, typing.Any] | None,
+        entity_id: str,
+        name: str,
+        icon: str,
+        component: str,
+    ):
+        self.device = device
+        self.id = entity_id
         self.name = name
         self.icon = icon
+        self.component = component
         self.state_topic = f'{config["mqtt"]["topic_prefix"]}/{device_id}/{entity_id}'
         self.command_topic = f'{config["mqtt"]["topic_prefix"]}/{device_id}/{entity_id}/set'
-        self.discovery_topic = f'{config["ha"]["discovery_prefix"]}/{component}/{device_id}/{entity_id}/config'
-        self.unique_id = f'{device_id}_{entity_id}'
-        self.device = build_device_info()
+        self.unique_id = f'{device_id}_{device["id"]}_{entity_id}' if device is not None else f'{device_id}_{entity_id}'
 
     def __str__(self):
         return str(vars(self))
 
     def build_discovery(self) -> dict[str, typing.Any]:
         return {
+            "p": self.component,
             "name": self.name,
             "icon": self.icon,
             "unique_id": self.unique_id,
-            "device": self.device,
         }
 
-    def initial_publish(self, client: paho.Client):
-        if self.discovery_topic is not None:
-            client.publish(self.discovery_topic, json.dumps(self.build_discovery()))
-
     def subscribe(self, client: paho.Client):
-        if self.command_topic is not None:
-            client.subscribe(self.command_topic)
+        client.subscribe(self.command_topic)
 
     @abstractmethod
     def handle_message(self, client: paho.Client, topic: str, payload):
@@ -67,11 +70,17 @@ class Button(MqttEntity):
     """
 
     def __init__(
-        self, entity_id: str, name: str, icon: str, rf_code: int, rf_protocol: int = 1,
+        self,
+        device: dict[str, typing.Any] | None,
+        entity_id: str,
+        name: str,
+        icon: str,
+        rf_code: int,
+        rf_protocol: int = 1,
         rf_pulse_length: int | None = None,
         rf_repeat: int | None = None,
     ):
-        super().__init__(entity_id, name, icon, "button")
+        super().__init__(device, entity_id, name, icon, "button")
         self.rf_code = rf_code
         self.rf_protocol = rf_protocol
         self.rf_pulse_length = rf_pulse_length
@@ -98,6 +107,7 @@ class Switch(MqttEntity):
 
     def __init__(
         self,
+        device: dict[str, typing.Any] | None,
         entity_id: str,
         name: str,
         icon: str,
@@ -107,7 +117,7 @@ class Switch(MqttEntity):
         rf_pulse_length: int | None = None,
         rf_repeat: int | None = None,
     ):
-        super().__init__(entity_id, name, icon, "switch")
+        super().__init__(device, entity_id, name, icon, "switch")
         self.rf_code_on = rf_code_on
         self.rf_code_off = rf_code_off
         self.rf_protocol = rf_protocol
@@ -140,7 +150,7 @@ class LightSwitch(MqttEntity):
 
     def __init__(
         self,
-        entity_id: str,
+        device: dict[str, typing.Any] | None, entity_id: str,
         name: str,
         icon: str,
         rf_code_on: int,
@@ -151,7 +161,7 @@ class LightSwitch(MqttEntity):
         rf_pulse_length: int | None = None,
         rf_repeat: int | None = None,
     ):
-        super().__init__(entity_id, name, icon, "light")
+        super().__init__(device, entity_id, name, icon, "light")
         self.state = None
         self.brightness_state = None
 
@@ -252,14 +262,6 @@ def get_mac_address():
     return mac
 
 
-def build_device_info():
-    return {
-        "identifiers": [device_id],
-        "name": device_name,
-        "connections": [["mac", get_mac_address()]],
-    }
-
-
 def send_code(
     rf_code,
     rf_protocol: int = 1,
@@ -298,54 +300,77 @@ def send_code(
             rf_device.cleanup()
 
 
-def create_entities(config_entities: dict[str, typing.Any]):
-    configured_entities = []
+def create_entities():
+    configured_entities: list[MqttEntity] = []
+
+    for device_key, device_value in config.get("devices", {}).items():
+        device_value["id"] = device_key
+        config_entities = device_value.get("entities", [])
+        for key, value in config_entities.items():
+            new_entity = create_entity(device_value, key, value)
+            if new_entity is not None:
+                configured_entities.append(new_entity)
+
+    config_entities = config.get("entities", [])
     for key, value in config_entities.items():
-        if isinstance(value, dict):
-            match value.get("type"):
-                case "light":
-                    configured_entities.append(
-                        LightSwitch(
-                            key,
-                            value.get("name"),
-                            value.get("icon"),
-                            value.get("rf_code_on"),
-                            value.get("rf_code_off"),
-                            value.get("brightness_levels"),
-                            value.get("effects"),
-                            value.get("rf_protocol", default_rf_protocol),
-                            value.get("rf_pulse_length"),
-                            value.get("rf_repeat", default_rf_repeat),
-                        ),
-                    )
-                case "switch":
-                    configured_entities.append(
-                        Switch(
-                            key,
-                            value.get("name"),
-                            value.get("icon"),
-                            value.get("rf_code_on"),
-                            value.get("rf_code_off"),
-                            value.get("rf_protocol", default_rf_protocol),
-                            value.get("rf_pulse_length"),
-                            value.get("rf_repeat", default_rf_repeat),
-                        ),
-                    )
-                case "button":
-                    configured_entities.append(
-                        Button(
-                            key,
-                            value.get("name"),
-                            value.get("icon"),
-                            value.get("rf_code"),
-                            value.get("rf_protocol", default_rf_protocol),
-                            value.get("rf_pulse_length"),
-                            value.get("rf_repeat", default_rf_repeat),
-                        ),
-                    )
-                case _:
-                    logging.info("%s: Invalid entity type: %s", key, value.get("type"))
+        new_entity = create_entity(None, key, value)
+        if new_entity is not None:
+            configured_entities.append(new_entity)
+
     return configured_entities
+
+
+def create_entity(
+    device: dict[str, typing.Any] | None,
+    key,
+    value,
+) -> MqttEntity | None:
+    if isinstance(value, dict):
+        match value.get("type"):
+            case "light":
+                return LightSwitch(
+                    device,
+                    key,
+                    value.get("name"),
+                    value.get("icon"),
+                    value.get("rf_code_on"),
+                    value.get("rf_code_off"),
+                    value.get("brightness_levels"),
+                    value.get("effects"),
+                    value.get("rf_protocol", default_rf_protocol),
+                    value.get("rf_pulse_length"),
+                    value.get("rf_repeat", default_rf_repeat),
+                )
+            case "switch":
+                return Switch(
+                    device,
+                    key,
+                    value.get("name"),
+                    value.get("icon"),
+                    value.get("rf_code_on"),
+                    value.get("rf_code_off"),
+                    value.get("rf_protocol", default_rf_protocol),
+                    value.get("rf_pulse_length"),
+                    value.get("rf_repeat", default_rf_repeat),
+                )
+            case "button":
+                return Button(
+                    device,
+                    key,
+                    value.get("name"),
+                    value.get("icon"),
+                    value.get("rf_code"),
+                    value.get("rf_protocol", default_rf_protocol),
+                    value.get("rf_pulse_length"),
+                    value.get("rf_repeat", default_rf_repeat),
+                )
+            case _:
+                logging.info(
+                    "%s: Invalid entity type: %s",
+                    key,
+                    value.get("type"),
+                )
+    return None
 
 
 def on_message(client: paho.Client, userdata, msg: paho.MQTTMessage):
@@ -369,9 +394,46 @@ def on_message(client: paho.Client, userdata, msg: paho.MQTTMessage):
 
 
 def publish_entity_discovery_messages(client: paho.Client):
+    discovery_message: dict[str, typing.Any] = {
+        "device": {
+            "identifiers": [device_id],
+            "name": device_name,
+            "connections": [["mac", get_mac_address()]],
+        },
+        "origin": {
+            "name": "rpi-rf-mqtt",
+        },
+    }
+    discovery_message["components"] = components = {}
+    discovery_message["child_devices"] = child_devices = []
+
     for entity in entities:
-        entity.initial_publish(client)
-    logging.info("MQTT: Published discovery messages")
+        if entity.device is None:
+            components[f'{entity.id}'] = entity.build_discovery()
+        else:
+            child_device = next(
+                (obj for obj in child_devices if
+                    obj["identifiers"] == entity.device["id"]),
+                None,
+            )
+            if child_device is None:
+                child_device = {
+                    "identifiers": entity.device["id"],
+                    "name": entity.device.get("name", entity.device["id"]),
+                    "components": {},
+                }
+                child_devices.append(child_device)
+
+            child_device["components"][
+                f'{entity.device["id"]}_{entity.id}'
+            ] = entity.build_discovery()
+
+    json_message = json.dumps(discovery_message)
+    client.publish(
+        f'{config["ha"]["discovery_prefix"]}/device/{device_id}/config',
+        json_message,
+    )
+    logging.info("MQTT: Published discovery message: %s", json_message)
 
 
 def on_connect(
@@ -441,14 +503,11 @@ if __name__ == '__main__':
         dict,
     ) else None
 
-    config_entities = config.get("entities")
-    if len(config) == 0 or not isinstance(config_entities, dict) or len(
-            config_entities,
-    ) == 0:
+    entities = create_entities()
+
+    if len(entities) == 0:
         logging.error("No entities defined in config")
         exit(1)
-
-    entities = create_entities(config_entities)
 
     client = paho.Client(
         paho.CallbackAPIVersion.VERSION2,

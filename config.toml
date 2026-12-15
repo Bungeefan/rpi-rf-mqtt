@@ -19,9 +19,11 @@ gpio_pin = 17
 protocol = 1
 repeat = 10
 
-[entities.example_light]
-type = "light"
+[devices.example_light]
 name = "Light"
+
+[devices.example_light.entities.light_switch]
+type = "light"
 icon = "mdi:lightbulb"
 rf_code_on = 1
 rf_code_off = 2
@@ -30,12 +32,19 @@ effects = { "Effect 1" = 6, "Effect 2" = 7, "Effect 3" = 8 }
 rf_protocol = 1
 rf_pulse_length = 340
 
-[entities.example_button]
+[devices.example_light.entities.example_button]
 type = "button"
 name = "Button"
 icon = "mdi:button-pointer"
 rf_code = 10
 rf_protocol = 2
+
+[entities.example_button]
+type = "button"
+name = "Button"
+icon = "mdi:button-pointer"
+rf_code = 10
+rf_protocol = 3
 
 [entities.example_switch]
 type = "switch"
